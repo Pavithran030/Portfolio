@@ -245,6 +245,28 @@ const ACHIEVEMENTS_STATS = [
 
 const ACHIEVEMENT_CARDS = [
   {
+    icon: "fa-solid fa-robot",
+    title: "Microsoft Certified: Machine Learning Operations Engineer Associate",
+    desc: "Earned the Microsoft Certified: Machine Learning Operations Engineer Associate certification.",
+    issuer: "Microsoft",
+    date: "September 8, 2026",
+    credentialId: "72502DFB65A0EA7F",
+    credentialUrl: "https://learn.microsoft.com/api/credentials/share/en-us/Pavithran030/72502DFB65A0EA7F?sharingId=1E611C1508BD3553",
+    imageUrl: "/certificates/MLOps.png",
+    pdfUrl: "/certificates/pdf/mlops.pdf",
+  },
+  {
+    icon: "fa-solid fa-code",
+    title: "GitHub Copilot",
+    desc: "Earned the GitHub Copilot certification.",
+    issuer: "Microsoft",
+    date: "November 26, 2026",
+    credentialId: "D1A5CAD8390C0E9",
+    credentialUrl: "https://learn.microsoft.com/api/credentials/share/en-us/Pavithran030/D1A5CAD8390C0E9?sharingId=1E611C1508BD3553",
+    imageUrl: "/certificates/GitHub_Copilot.png",
+    pdfUrl: "/certificates/pdf/github_copilot.pdf",
+  },
+  {
     icon: "fa-solid fa-cloud",
     title: "Redis Associate Cloud Operator",
     desc: "Earned the globally recognized Redis Associate Cloud Operator certification, validating expertise in deploying, managing, and operating Redis Cloud infrastructure for scalable, high-availability distributed systems.",
