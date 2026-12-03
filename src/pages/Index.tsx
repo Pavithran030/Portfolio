@@ -1,33 +1,19 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { toast } from "sonner";
 import {
   Code2,
-  FileCode,
   Braces,
   Atom,
   Wind,
-  Server,
   Terminal,
-  Database,
-  CircuitBoard,
-  Flame,
-  GitBranch,
   Github,
-  Container,
-  Palette,
-  Layout,
   Wrench,
-  Search,
   Copy,
   Check,
   ExternalLink,
-  Sparkles,
   Award,
-  BookOpen,
-  Briefcase,
-  Layers,
   Cpu,
-  ArrowRight,
+  type LucideIcon,
 } from "lucide-react";
 import Lenis from "lenis";
 import * as THREE from "three";
@@ -36,7 +22,6 @@ import project001 from "@/assets/project-001.jpg";
 import project002 from "@/assets/project-002.jpg";
 import project003 from "@/assets/project-003.jpg";
 import project004 from "@/assets/project-004.jpg";
-import project004Sync from "@/assets/project-004-syncwork.svg";
 import projectLexicon from "@/assets/project-lexicon.png";
 import profilePhoto from "@/assets/pavithran.jpeg";
 import skillPython from "@/assets/skills/python.svg";
@@ -60,22 +45,28 @@ import { MotionSection, MotionItem, StaggerContainer } from "@/components/Motion
 import { staggerChildVariants } from "@/lib/motion-variants";
 import { ScrollTimeline } from "@/components/ScrollTimeline";
 import ActivitySection from "@/components/github/ActivitySection";
-import { THEMES } from "@/types/theme";
 import posthog, { isPostHogConfigured } from "@/lib/posthog";
 
 // External scripts loaded via script tags
+type GsapTimeline = {
+  to: (...args: unknown[]) => GsapTimeline;
+  call: (...args: unknown[]) => GsapTimeline;
+  kill?: () => void;
+};
+type GsapContext = {
+  revert: () => void;
+};
 declare const gsap: {
   registerPlugin: (...plugins: unknown[]) => void;
-  timeline: (options?: unknown) => {
-    to: (...args: unknown[]) => unknown;
-    call: (...args: unknown[]) => unknown;
-  };
+  timeline: (options?: unknown) => GsapTimeline;
   to: (target: unknown, vars: unknown) => unknown;
   from: (target: unknown, vars: unknown) => unknown;
+  set: (target: unknown, vars: unknown) => void;
+  context: (callback: () => void, scope?: Element | string | object) => GsapContext;
 };
 declare const ScrollTrigger: {
   getAll: () => Array<{ kill: () => void }>;
-  refresh: () => void;
+  refresh: (safe?: boolean) => void;
   create: (options: unknown) => unknown;
   update: () => void;
 };
@@ -115,7 +106,7 @@ const SKILL_LOGOS: Record<string, { src: string; alt: string; className?: string
   GitHub: { src: skillGitHub, alt: "GitHub logo" },
 };
 
-const CATEGORY_ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
   LANGUAGES: Terminal,
   FRAMEWORKS: Braces,
   "AI & ML": Atom,
@@ -474,6 +465,7 @@ function AnimatedCounter({ target, suffix = "" }: { target: number; suffix?: str
     if (!isInView) return;
     const duration = 1400;
     const startTime = performance.now();
+    let rafId = 0;
     const animate = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(elapsed / duration, 1);
@@ -481,12 +473,13 @@ function AnimatedCounter({ target, suffix = "" }: { target: number; suffix?: str
       const current = Math.floor(eased * target);
       setValue(current);
       if (progress < 1) {
-        requestAnimationFrame(animate);
+        rafId = requestAnimationFrame(animate);
       } else {
         setValue(target);
       }
     };
-    requestAnimationFrame(animate);
+    rafId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(rafId);
   }, [isInView, target]);
 
   return (
@@ -555,7 +548,15 @@ export default function Index() {
   const mousePos = useRef({ x: 0, y: 0 });
   const ringPos = useRef({ x: 0, y: 0 });
   const dotPos = useRef({ x: 0, y: 0 });
-  const scrollLockYRef = useRef(0);
+  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const formSentTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+      if (formSentTimeoutRef.current) clearTimeout(formSentTimeoutRef.current);
+    };
+  }, []);
 
   // Sync initial theme to cyber-emerald
   useEffect(() => {
@@ -582,12 +583,21 @@ export default function Index() {
   }, [captureEvent]);
 
   // Copy Email Handler
-  const handleCopyEmail = useCallback(() => {
-    navigator.clipboard.writeText("techpavithran18@gmail.com");
-    captureEvent("email_copied");
-    setCopiedEmail(true);
-    toast.success("Email copied: techpavithran18@gmail.com");
-    setTimeout(() => setCopiedEmail(false), 2500);
+  const handleCopyEmail = useCallback(async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText("techpavithran18@gmail.com");
+      } else {
+        throw new Error("Clipboard API unavailable");
+      }
+      captureEvent("email_copied");
+      setCopiedEmail(true);
+      toast.success("Email copied: techpavithran18@gmail.com");
+      if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+      copyTimeoutRef.current = setTimeout(() => setCopiedEmail(false), 2500);
+    } catch {
+      toast.error("Could not copy email. Please copy techpavithran18@gmail.com manually.");
+    }
   }, [captureEvent]);
 
   // ===== HERO BACKGROUND — VANTA DOTS =====
@@ -598,46 +608,50 @@ export default function Index() {
     let cancelled = false;
 
     const initVanta = async () => {
-      (window as unknown as { THREE?: unknown }).THREE = THREE;
-      const mod = await import("vanta/src/vanta.dots.js");
-      if (cancelled) return;
+      try {
+        (window as unknown as { THREE?: unknown }).THREE = THREE;
+        const mod = await import("vanta/src/vanta.dots.js");
+        if (cancelled) return;
 
-      const DOTS = mod.default as (opts: Record<string, unknown>) => VantaEffectInstance;
-      vantaRef.current?.destroy?.();
-      vantaRef.current = DOTS({
-        el: host,
-        mouseControls: true,
-        touchControls: true,
-        gyroControls: false,
-        minHeight: 200.0,
-        minWidth: 200.0,
-        scale: 1.0,
-        scaleMobile: 1.0,
-        color: 0x10b981,
-        backgroundColor: 0x080c14,
-        size: 2.5,
-        spacing: 24.0,
-        showLines: false,
-      });
+        const DOTS = mod.default as (opts: Record<string, unknown>) => VantaEffectInstance;
+        vantaRef.current?.destroy?.();
+        vantaRef.current = DOTS({
+          el: host,
+          mouseControls: true,
+          touchControls: true,
+          gyroControls: false,
+          minHeight: 200.0,
+          minWidth: 200.0,
+          scale: 1.0,
+          scaleMobile: 1.0,
+          color: 0x10b981,
+          backgroundColor: 0x080c14,
+          size: 2.5,
+          spacing: 24.0,
+          showLines: false,
+        });
 
-      const dots = vantaRef.current as unknown as {
-        camera?: {
-          position?: { y: number; z: number };
-          ty?: number;
-          tz?: number;
-          lookAt?: (x: number, y: number, z: number) => void;
+        const dots = vantaRef.current as unknown as {
+          camera?: {
+            position?: { y: number; z: number };
+            ty?: number;
+            tz?: number;
+            lookAt?: (x: number, y: number, z: number) => void;
+          };
+          resize?: () => void;
         };
-        resize?: () => void;
-      };
 
-      if (dots.camera?.position) {
-        dots.camera.position.y = 340;
-        dots.camera.position.z = 150;
-        dots.camera.ty = 220;
-        dots.camera.tz = 220;
-        dots.camera.lookAt?.(0, 0, 0);
+        if (dots.camera?.position) {
+          dots.camera.position.y = 340;
+          dots.camera.position.z = 150;
+          dots.camera.ty = 220;
+          dots.camera.tz = 220;
+          dots.camera.lookAt?.(0, 0, 0);
+        }
+        dots.resize?.();
+      } catch (err) {
+        console.error("Failed to initialize Vanta background:", err);
       }
-      dots.resize?.();
     };
 
     void initVanta();
@@ -651,7 +665,23 @@ export default function Index() {
 
   // ===== LOADER SEQUENCE =====
   useEffect(() => {
-    gsap.registerPlugin(ScrollTrigger, ScrollToPlugin, TextPlugin);
+    if (typeof gsap === "undefined") {
+      setLoaded(true);
+      setDiamondOpen(true);
+      setRevealGone(true);
+      return;
+    }
+
+    const plugins: unknown[] = [];
+    if (typeof ScrollTrigger !== "undefined") plugins.push(ScrollTrigger);
+    if (typeof ScrollToPlugin !== "undefined") plugins.push(ScrollToPlugin);
+    if (typeof TextPlugin !== "undefined") plugins.push(TextPlugin);
+    if (plugins.length > 0) {
+      gsap.registerPlugin(...plugins);
+    }
+
+    let openTimer: ReturnType<typeof setTimeout> | null = null;
+    let goneTimer: ReturnType<typeof setTimeout> | null = null;
 
     const tl = gsap.timeline();
     tl.to({}, { duration: 0.5 })
@@ -667,12 +697,18 @@ export default function Index() {
       .call(
         () => {
           setLoaded(true);
-          setTimeout(() => setDiamondOpen(true), 50);
-          setTimeout(() => setRevealGone(true), 1200);
+          openTimer = setTimeout(() => setDiamondOpen(true), 50);
+          goneTimer = setTimeout(() => setRevealGone(true), 1200);
         },
         [],
         2.4,
       );
+
+    return () => {
+      tl.kill?.();
+      if (openTimer) clearTimeout(openTimer);
+      if (goneTimer) clearTimeout(goneTimer);
+    };
   }, []);
 
   // ===== LENIS SMOOTH SCROLL =====
@@ -695,16 +731,23 @@ export default function Index() {
     lenisRef.current = lenis;
 
     lenis.on("scroll", () => {
-      ScrollTrigger.update();
+      if (typeof ScrollTrigger !== "undefined") {
+        ScrollTrigger.update();
+      }
     });
 
+    let rafId = 0;
+    let isDisposed = false;
     const raf = (time: number) => {
+      if (isDisposed) return;
       lenis.raf(time);
-      requestAnimationFrame(raf);
+      rafId = requestAnimationFrame(raf);
     };
-    requestAnimationFrame(raf);
+    rafId = requestAnimationFrame(raf);
 
     return () => {
+      isDisposed = true;
+      cancelAnimationFrame(rafId);
       lenis.destroy();
       lenisRef.current = null;
     };
@@ -741,7 +784,7 @@ export default function Index() {
 
     const onMouseOver = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!target) return;
+      if (!target || typeof target.closest !== "function") return;
 
       const interactiveEl = target.closest(
         "a, button, [role='button'], input, textarea, select, .project-card, .project-visual, .achievement-card, .skill-card, .skill-card-item, .nav-link, .nav-btn, .timeline-card, .timeline-dot, .filter-chip, .badge, .project-links a, .project-links button, [data-interactive='true'], [onclick], .copy-btn, .btn, .social-pill, .back-to-top, .popup-close, .portfolio-modal-close, .mobile-menu-close, .hamburger"
@@ -827,7 +870,6 @@ export default function Index() {
       window.removeEventListener("mouseup", onMouseUp);
       document.removeEventListener("mouseleave", onDocMouseLeave);
       document.removeEventListener("mouseenter", onDocMouseEnter);
-      document.removeEventListener("mouseover", onMouseOver);
       cancelAnimationFrame(rafId);
     };
   }, [loaded, revealGone]);
@@ -914,6 +956,8 @@ export default function Index() {
 
   const scrollToSection = useCallback((id: string, smooth = true) => {
     setMobileMenuOpen(false);
+    document.body.style.overflow = "";
+    lenisRef.current?.start();
 
     const section = document.getElementById(id);
     if (!section) return;
@@ -940,26 +984,29 @@ export default function Index() {
     if (!loaded || !revealGone) return;
     const hash = window.location.hash.replace("#", "");
     if (hash && (NAV_LINKS.includes(hash) || hash === "activity")) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         scrollToSection(hash, true);
       }, 200);
+      return () => clearTimeout(timer);
     }
   }, [loaded, revealGone, scrollToSection]);
 
   // ===== PROJECTS HORIZONTAL SCROLL (desktop only) =====
   useEffect(() => {
     if (!loaded || !revealGone) return;
+    if (typeof gsap === "undefined" || typeof ScrollTrigger === "undefined") return;
 
-    let ctx: gsap.Context | null = null;
+    let ctx: GsapContext | null = null;
 
     const setupProjectsScroll = () => {
+      if (typeof gsap === "undefined" || typeof ScrollTrigger === "undefined") return;
       ctx?.revert();
 
       // ---- PROJECTS HORIZONTAL SCROLL (desktop only) ----
-      const isMobile = window.innerWidth <= 768;
+      const isMobileViewport = window.innerWidth <= 768;
       const projectsTrack = document.querySelector(".projects-track") as HTMLElement | null;
       const projectsSection = document.getElementById("projects");
-      if (projectsTrack && projectsSection && !isMobile) {
+      if (projectsTrack && projectsSection && !isMobileViewport) {
         const projectsWrapper = projectsSection.querySelector(".projects-pin-wrapper") as HTMLElement | null;
         if (projectsWrapper) {
           const wrapperStyles = window.getComputedStyle(projectsWrapper);
@@ -1039,7 +1086,12 @@ export default function Index() {
         body: JSON.stringify({ name, email, subject, message }),
       });
 
-      const result = await response.json();
+      let result: { error?: string } = {};
+      try {
+        result = (await response.json()) as { error?: string };
+      } catch {
+        // Non-JSON response body
+      }
       if (!response.ok) {
         throw new Error(result.error || "Failed to send the email.");
       }
@@ -1051,7 +1103,8 @@ export default function Index() {
       setFormSent(true);
       form.reset();
       toast.success("Message sent successfully! I will get back to you soon.");
-      setTimeout(() => setFormSent(false), 5000);
+      if (formSentTimeoutRef.current) clearTimeout(formSentTimeoutRef.current);
+      formSentTimeoutRef.current = setTimeout(() => setFormSent(false), 5000);
     } catch (err: unknown) {
       if (isPostHogConfigured) {
         posthog.logger.error("contact_form_delivery_failed", { channel: "portfolio" });
@@ -1905,96 +1958,6 @@ export default function Index() {
           </div>
         </footer>
       </div>
-
-      {/* PROJECT DETAILS POPUP MODAL */}
-      {popupProject && (
-        <div className="portfolio-modal-backdrop" onClick={() => setPopupProject(null)}>
-          <div className="portfolio-modal" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="portfolio-modal-close"
-              onClick={() => setPopupProject(null)}
-              aria-label="Close project modal"
-            >
-              <i className="fa-solid fa-xmark"></i>
-            </button>
-            <div className="portfolio-modal-image-wrap">
-              <img src={popupProject.image} alt={popupProject.title} className="portfolio-modal-image" />
-              <div className="project-mission">MISSION-{popupProject.id}</div>
-              <div className="project-cat-badge">{popupProject.category}</div>
-            </div>
-            <div className="portfolio-modal-content">
-              <h3 className="portfolio-modal-title">{popupProject.title}</h3>
-              <p className="portfolio-modal-desc">{popupProject.desc}</p>
-              <div className="portfolio-modal-tech">
-                {popupProject.tech.map((t) => (
-                  <span key={t}>{t}</span>
-                ))}
-              </div>
-              <div className="project-links">
-                {popupProject.demo && (
-                  <a
-                    href={popupProject.demo}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="project-link-demo"
-                    onClick={() => captureEvent("project_demo_opened", { project_id: popupProject.id, project_category: popupProject.category })}
-                  >
-                    <ExternalLink size={14} /> LIVE DEMO
-                  </a>
-                )}
-                {popupProject.source && (
-                  <a
-                    href={popupProject.source}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="project-link-code"
-                    onClick={() => captureEvent("project_source_opened", { project_id: popupProject.id, project_category: popupProject.category })}
-                  >
-                    <Github size={14} /> SOURCE CODE
-                  </a>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* CERTIFICATE DETAILS POPUP MODAL */}
-      {popupCertificate && (
-        <div className="portfolio-modal-backdrop" onClick={() => setPopupCertificate(null)}>
-          <div className="portfolio-modal" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              className="portfolio-modal-close"
-              onClick={() => setPopupCertificate(null)}
-              aria-label="Close certificate modal"
-            >
-              <i className="fa-solid fa-xmark"></i>
-            </button>
-            <div className="portfolio-modal-content" style={{ paddingTop: "32px" }}>
-              <div className="flex items-center gap-3 mb-3">
-                <i className={`${popupCertificate.icon} text-2xl text-emerald-400`}></i>
-                <div>
-                  <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded">
-                    {popupCertificate.issuer}
-                  </span>
-                  <span className="text-xs font-mono text-slate-400 ml-2">{popupCertificate.date}</span>
-                </div>
-              </div>
-              <h3 className="portfolio-modal-title">{popupCertificate.title}</h3>
-              <p className="portfolio-modal-desc">{popupCertificate.desc}</p>
-              {popupCertificate.skills && (
-                <div className="portfolio-modal-tech mt-4">
-                  {popupCertificate.skills.map((s: string) => (
-                    <span key={s}>{s}</span>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* BACK TO TOP */}
       <button className={`back-to-top ${showBackTop ? "visible" : ""}`} onClick={scrollToTop} aria-label="Back to top">
