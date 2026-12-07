@@ -238,7 +238,7 @@ const ACHIEVEMENT_CARDS = [
   {
     icon: "fa-solid fa-robot",
     title: "Microsoft Certified: Machine Learning Operations Engineer Associate",
-    desc: "Earned the Microsoft Certified: Machine Learning Operations Engineer Associate certification.",
+    desc: "Earned the Microsoft Certified MLOps Engineer Associate credential, validating expertise in automated ML pipelines, model deployment, and production monitoring.",
     issuer: "Microsoft",
     date: "September 8, 2026",
     credentialId: "72502DFB65A0EA7F",
@@ -249,7 +249,7 @@ const ACHIEVEMENT_CARDS = [
   {
     icon: "fa-solid fa-code",
     title: "GitHub Copilot",
-    desc: "Earned the GitHub Copilot certification.",
+    desc: "Earned the official GitHub Copilot certification, demonstrating proficiency in AI-assisted coding, prompt engineering, and modern developer workflows.",
     issuer: "Microsoft",
     date: "November 26, 2026",
     credentialId: "D1A5CAD8390C0E9",
