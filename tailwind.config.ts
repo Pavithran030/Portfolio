@@ -15,6 +15,25 @@ export default {
     },
     extend: {
       colors: {
+        // Legacy palette names used across components, remapped to the
+        // single-accent editorial palette (signal orange + warm bone).
+        emerald: {
+          200: "hsl(var(--accent-h) var(--accent-s) 80% / <alpha-value>)",
+          300: "hsl(var(--accent-h) var(--accent-s) 72% / <alpha-value>)",
+          400: "hsl(var(--accent-h) var(--accent-s) 64% / <alpha-value>)",
+          500: "hsl(var(--accent-h) var(--accent-s) 58% / <alpha-value>)",
+          600: "hsl(var(--accent-h) var(--accent-s) 50% / <alpha-value>)",
+        },
+        amber: {
+          300: "hsl(var(--accent-h) var(--accent-s) 72% / <alpha-value>)",
+          400: "hsl(var(--accent-h) var(--accent-s) 64% / <alpha-value>)",
+          500: "hsl(var(--accent-h) var(--accent-s) 58% / <alpha-value>)",
+        },
+        cyan: {
+          300: "hsl(40 12% 82% / <alpha-value>)",
+          400: "hsl(40 10% 74% / <alpha-value>)",
+          500: "hsl(40 8% 64% / <alpha-value>)",
+        },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",

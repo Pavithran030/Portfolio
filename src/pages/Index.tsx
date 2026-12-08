@@ -16,8 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Lenis from "lenis";
-import * as THREE from "three";
-import { motion, useScroll, useSpring, useInView } from "motion/react";
+import { motion, useScroll, useSpring, useInView, useTransform, useReducedMotion } from "motion/react";
 import project001 from "@/assets/project-001.jpg";
 import project002 from "@/assets/project-002.jpg";
 import project003 from "@/assets/project-003.jpg";
@@ -45,20 +44,20 @@ import { MotionSection, MotionItem, StaggerContainer } from "@/components/Motion
 import { staggerChildVariants } from "@/lib/motion-variants";
 import { ScrollTimeline } from "@/components/ScrollTimeline";
 import ActivitySection from "@/components/github/ActivitySection";
+import { IntroSequence } from "@/components/IntroSequence";
+import { ContourFieldCanvas } from "@/components/ContourFieldCanvas";
+import { RevealHeading } from "@/components/motion/RevealHeading";
+import { ScrollRevealText } from "@/components/motion/ScrollRevealText";
+import { Marquee } from "@/components/motion/Marquee";
+import { useInteractiveMotion } from "@/hooks/useInteractiveMotion";
 import posthog, { isPostHogConfigured } from "@/lib/posthog";
 
 // External scripts loaded via script tags
-type GsapTimeline = {
-  to: (...args: unknown[]) => GsapTimeline;
-  call: (...args: unknown[]) => GsapTimeline;
-  kill?: () => void;
-};
 type GsapContext = {
   revert: () => void;
 };
 declare const gsap: {
   registerPlugin: (...plugins: unknown[]) => void;
-  timeline: (options?: unknown) => GsapTimeline;
   to: (target: unknown, vars: unknown) => unknown;
   from: (target: unknown, vars: unknown) => unknown;
   set: (target: unknown, vars: unknown) => void;
@@ -70,19 +69,17 @@ declare const ScrollTrigger: {
   create: (options: unknown) => unknown;
   update: () => void;
 };
-declare const ScrollToPlugin: unknown;
-declare const TextPlugin: unknown;
 
 const SECTION_BG_COLORS = [
-  { section: "#home", color: "hsl(var(--bg-void))" },
-  { section: "#about", color: "hsl(var(--bg-deep))" },
-  { section: "#skills", color: "hsl(var(--bg-void))" },
-  { section: "#projects", color: "hsl(var(--bg-surface))" },
-  { section: "#experience", color: "hsl(var(--bg-void))" },
-  { section: "#activity", color: "hsl(var(--bg-void))" },
-  { section: ".achievements-section", color: "hsl(var(--bg-deep))" },
-  { section: "#education", color: "hsl(var(--bg-void))" },
-  { section: "#contact", color: "hsl(var(--bg-surface))" },
+  { section: "#home", color: "#0a0a0b" },
+  { section: "#about", color: "#0d0d0e" },
+  { section: "#skills", color: "#0a0b0c" },
+  { section: "#projects", color: "#070708" },
+  { section: "#experience", color: "#0c0c0d" },
+  { section: "#activity", color: "#0a0b0b" },
+  { section: ".achievements-section", color: "#0e0d0c" },
+  { section: "#education", color: "#0b0b0c" },
+  { section: "#contact", color: "#0d0c0b" },
 ];
 
 const NAV_LINKS = ["home", "about", "skills", "projects", "experience", "education", "contact"];
@@ -450,11 +447,45 @@ const SOCIAL_ICONS = [
 
 const NAVBAR_HEIGHT = 72;
 
-type VantaEffectInstance = {
-  destroy?: () => void;
-  resize?: () => void;
-  setOptions?: (options: Record<string, unknown>) => void;
-};
+const MARQUEE_PRIMARY = ["Retrieval systems", "Computer vision", "Backend APIs", "Automation", "MLOps", "Agentic RAG"];
+const MARQUEE_CONTACT = ["Open to roles", "Let's build", "Available 2027", "Say hello"];
+
+/**
+ * Exact scroll position for a section so its label sits a comfortable gap
+ * below the fixed navbar — independent of section padding, device, transforms
+ * or the GSAP pin-spacer around the projects section.
+ */
+function getSectionScrollTarget(id: string): number | null {
+  if (id === "home") return 0;
+  const section = document.getElementById(id);
+  if (!section) return null;
+
+  // Pinned sections are wrapped by ScrollTrigger; the spacer is the real anchor.
+  const parent = section.parentElement;
+  const isPinned = !!parent && parent.classList.contains("pin-spacer");
+  const anchor = isPinned && parent ? parent : section;
+
+  // offsetTop chain ignores CSS transforms (reveal animations), unlike getBoundingClientRect.
+  let top = 0;
+  let node: HTMLElement | null = anchor;
+  while (node) {
+    top += node.offsetTop;
+    node = node.offsetParent as HTMLElement | null;
+  }
+
+  // The pin engages exactly at the section top — land there so the horizontal track starts at card 1.
+  if (isPinned) return Math.max(Math.round(top), 0);
+
+  const nav = document.querySelector<HTMLElement>(".navbar");
+  const navHeight = nav ? nav.getBoundingClientRect().height : NAVBAR_HEIGHT;
+  const paddingTop = parseFloat(window.getComputedStyle(section).paddingTop) || 0;
+  const breathing = window.innerWidth <= 768 ? 20 : 32;
+
+  // Put the first line of content (label) at navHeight + breathing.
+  const target = top + paddingTop - navHeight - breathing;
+  const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+  return Math.min(Math.max(Math.round(target), 0), Math.max(maxScroll, 0));
+}
 
 function AnimatedCounter({ target, suffix = "" }: { target: number; suffix?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -502,8 +533,7 @@ function ScrollProgressBar() {
 }
 
 export default function Index() {
-  const [loaded, setLoaded] = useState(false);
-  const [diamondOpen, setDiamondOpen] = useState(false);
+  const [heroRevealed, setHeroRevealed] = useState(false);
   const [revealGone, setRevealGone] = useState(false);
   const [navScrolled, setNavScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -527,6 +557,8 @@ export default function Index() {
   const [popupProject, setPopupProject] = useState<(typeof PROJECTS)[0] | null>(null);
   const [popupCertificate, setPopupCertificate] = useState<(typeof ACHIEVEMENT_CARDS)[0] | null>(null);
 
+  const cursorRingPosRef = useRef<HTMLDivElement>(null);
+  const cursorDotPosRef = useRef<HTMLDivElement>(null);
   const cursorRingRef = useRef<HTMLDivElement>(null);
   const cursorDotRef = useRef<HTMLDivElement>(null);
 
@@ -539,17 +571,32 @@ export default function Index() {
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
-  const loaderBarRef = useRef<HTMLDivElement>(null);
-  const loaderTextRef = useRef<HTMLSpanElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
-  const heroVantaHostRef = useRef<HTMLDivElement>(null);
-  const vantaRef = useRef<VantaEffectInstance | null>(null);
 
   const mousePos = useRef({ x: 0, y: 0 });
   const ringPos = useRef({ x: 0, y: 0 });
   const dotPos = useRef({ x: 0, y: 0 });
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const formSentTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Hero drifts up and fades as you scroll away (parallax depth).
+  const heroRef = useRef<HTMLElement>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const { scrollYProgress: heroProgress } = useScroll({ target: heroRef, offset: ["start start", "end start"] });
+  const heroY = useTransform(heroProgress, [0, 1], [0, 140]);
+  const heroOpacity = useTransform(heroProgress, [0, 0.75], [1, 0]);
+  const heroParallax = prefersReducedMotion || !revealGone ? undefined : { y: heroY, opacity: heroOpacity };
+
+  useInteractiveMotion(revealGone);
+
+  const handleIntroRevealStart = useCallback(() => {
+    setHeroRevealed(true);
+  }, []);
+
+  const handleIntroComplete = useCallback(() => {
+    setHeroRevealed(true);
+    setRevealGone(true);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -600,127 +647,16 @@ export default function Index() {
     }
   }, [captureEvent]);
 
-  // ===== HERO BACKGROUND — VANTA DOTS =====
-  useEffect(() => {
-    const host = heroVantaHostRef.current;
-    if (!host) return;
-
-    let cancelled = false;
-
-    const initVanta = async () => {
-      try {
-        (window as unknown as { THREE?: unknown }).THREE = THREE;
-        const mod = await import("vanta/src/vanta.dots.js");
-        if (cancelled) return;
-
-        const DOTS = mod.default as (opts: Record<string, unknown>) => VantaEffectInstance;
-        vantaRef.current?.destroy?.();
-        vantaRef.current = DOTS({
-          el: host,
-          mouseControls: true,
-          touchControls: true,
-          gyroControls: false,
-          minHeight: 200.0,
-          minWidth: 200.0,
-          scale: 1.0,
-          scaleMobile: 1.0,
-          color: 0x10b981,
-          backgroundColor: 0x080c14,
-          size: 2.5,
-          spacing: 24.0,
-          showLines: false,
-        });
-
-        const dots = vantaRef.current as unknown as {
-          camera?: {
-            position?: { y: number; z: number };
-            ty?: number;
-            tz?: number;
-            lookAt?: (x: number, y: number, z: number) => void;
-          };
-          resize?: () => void;
-        };
-
-        if (dots.camera?.position) {
-          dots.camera.position.y = 340;
-          dots.camera.position.z = 150;
-          dots.camera.ty = 220;
-          dots.camera.tz = 220;
-          dots.camera.lookAt?.(0, 0, 0);
-        }
-        dots.resize?.();
-      } catch (err) {
-        console.error("Failed to initialize Vanta background:", err);
-      }
-    };
-
-    void initVanta();
-
-    return () => {
-      cancelled = true;
-      vantaRef.current?.destroy?.();
-      vantaRef.current = null;
-    };
-  }, []);
-
-  // ===== LOADER SEQUENCE =====
-  useEffect(() => {
-    if (typeof gsap === "undefined") {
-      setLoaded(true);
-      setDiamondOpen(true);
-      setRevealGone(true);
-      return;
-    }
-
-    const plugins: unknown[] = [];
-    if (typeof ScrollTrigger !== "undefined") plugins.push(ScrollTrigger);
-    if (typeof ScrollToPlugin !== "undefined") plugins.push(ScrollToPlugin);
-    if (typeof TextPlugin !== "undefined") plugins.push(TextPlugin);
-    if (plugins.length > 0) {
-      gsap.registerPlugin(...plugins);
-    }
-
-    let openTimer: ReturnType<typeof setTimeout> | null = null;
-    let goneTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const tl = gsap.timeline();
-    tl.to({}, { duration: 0.5 })
-      .to(loaderTextRef.current, { duration: 0.8, text: "INITIALIZING PORTFOLIO ENGINE...", ease: "none" }, 0.6)
-      .call(
-        () => {
-          if (loaderBarRef.current) loaderBarRef.current.style.width = "100%";
-        },
-        [],
-        1.4,
-      )
-      .to("#loader > *", { opacity: 0, duration: 0.3 }, 2.1)
-      .call(
-        () => {
-          setLoaded(true);
-          openTimer = setTimeout(() => setDiamondOpen(true), 50);
-          goneTimer = setTimeout(() => setRevealGone(true), 1200);
-        },
-        [],
-        2.4,
-      );
-
-    return () => {
-      tl.kill?.();
-      if (openTimer) clearTimeout(openTimer);
-      if (goneTimer) clearTimeout(goneTimer);
-    };
-  }, []);
-
   // ===== LENIS SMOOTH SCROLL =====
   useEffect(() => {
-    if (!loaded || !revealGone) return;
+    if (!revealGone) return;
     // Lenis's lerp-based easing is built for desktop wheel input. Applied to
     // touch, it makes content "catch up" to the finger with a delay instead
     // of tracking it 1:1 — the OS's native inertial touch scroll is already
     // smoother than any JS approximation, so skip Lenis on mobile entirely
     // and let native scrolling (and the "scroll" event ScrollTrigger/nav
     // tracking already listen for) handle it.
-    if (window.innerWidth <= 768) return;
+    if (window.innerWidth <= 768 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
     const lenis = new Lenis({
       lerp: 0.08,
@@ -751,35 +687,43 @@ export default function Index() {
       lenis.destroy();
       lenisRef.current = null;
     };
-  }, [loaded, revealGone]);
+  }, [revealGone]);
 
-  // ===== APPLE-STYLE FLUID CURSOR FOLLOW & INTERACTIVE HOVER =====
+  // ===== GPU-COMPOSITING FLUID CURSOR FOLLOW & INTERACTIVE HOVER =====
   useEffect(() => {
-    if (!loaded || !revealGone || window.innerWidth <= 768) return;
+    if (!revealGone) return;
+    const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    if (!canHover || window.innerWidth <= 768) return;
 
+    const ringPosEl = cursorRingPosRef.current;
+    const dotPosEl = cursorDotPosRef.current;
     const ring = cursorRingRef.current;
     const dot = cursorDotRef.current;
-    if (!ring || !dot) return;
+    if (!ringPosEl || !dotPosEl || !ring || !dot) return;
 
     let hasMoved = false;
     let isHovering = false;
     let isTextHover = false;
+    let rafId = 0;
+
+    const scheduleTick = () => {
+      if (!rafId) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
 
     const onMouseMove = (e: MouseEvent) => {
       mousePos.current = { x: e.clientX, y: e.clientY };
       if (!hasMoved) {
-        // Snap straight to the first real pointer position instead of
-        // lerping in all the way from the (0,0) default.
         hasMoved = true;
         ringPos.current = { x: e.clientX, y: e.clientY };
         dotPos.current = { x: e.clientX, y: e.clientY };
+        ringPosEl.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+        dotPosEl.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
         ring.classList.add("visible");
         dot.classList.add("visible");
       }
-      if (cursorRingRef.current?.classList.contains("hidden")) {
-        cursorRingRef.current.classList.remove("hidden");
-        cursorDotRef.current?.classList.remove("hidden");
-      }
+      scheduleTick();
     };
 
     const onMouseOver = (e: MouseEvent) => {
@@ -787,7 +731,7 @@ export default function Index() {
       if (!target || typeof target.closest !== "function") return;
 
       const interactiveEl = target.closest(
-        "a, button, [role='button'], input, textarea, select, .project-card, .project-visual, .achievement-card, .skill-card, .skill-card-item, .nav-link, .nav-btn, .timeline-card, .timeline-dot, .filter-chip, .badge, .project-links a, .project-links button, [data-interactive='true'], [onclick], .copy-btn, .btn, .social-pill, .back-to-top, .popup-close, .portfolio-modal-close, .mobile-menu-close, .hamburger"
+        "a, button, [role='button'], input, textarea, select, .project-card, .project-visual, .achievement-card, .skill-card, .skill-card-item, .nav-link, .nav-btn, .timeline-card, .timeline-dot, .filter-chip, .badge, .project-links a, .project-links button, [data-interactive='true'], [onclick], .copy-btn, .btn, .social-pill, .back-to-top, .popup-close, .mobile-menu-close, .hamburger"
       );
 
       const textEl = target.closest("input[type='text'], input[type='email'], textarea");
@@ -806,13 +750,11 @@ export default function Index() {
         dot.classList.add("hovering");
         ring.classList.remove("text-hover");
         dot.classList.remove("text-hover");
-      } else {
-        if (isHovering || isTextHover) {
-          isHovering = false;
-          isTextHover = false;
-          ring.classList.remove("hovering", "text-hover");
-          dot.classList.remove("hovering", "text-hover");
-        }
+      } else if (isHovering || isTextHover) {
+        isHovering = false;
+        isTextHover = false;
+        ring.classList.remove("hovering", "text-hover");
+        dot.classList.remove("hovering", "text-hover");
       }
     };
 
@@ -825,8 +767,6 @@ export default function Index() {
       dot.classList.remove("clicking");
     };
 
-    // Fade out when the pointer leaves the viewport so the cursor doesn't
-    // linger stuck at the last known edge position.
     const onDocMouseLeave = () => {
       ring.classList.remove("visible");
       dot.classList.remove("visible");
@@ -838,30 +778,39 @@ export default function Index() {
       }
     };
 
+    const tick = () => {
+      const dxDot = mousePos.current.x - dotPos.current.x;
+      const dyDot = mousePos.current.y - dotPos.current.y;
+      const dxRing = mousePos.current.x - ringPos.current.x;
+      const dyRing = mousePos.current.y - ringPos.current.y;
+
+      dotPos.current.x += dxDot * 0.5;
+      dotPos.current.y += dyDot * 0.5;
+      ringPos.current.x += dxRing * 0.16;
+      ringPos.current.y += dyRing * 0.16;
+
+      dotPosEl.style.transform = `translate3d(${dotPos.current.x.toFixed(2)}px, ${dotPos.current.y.toFixed(2)}px, 0)`;
+      ringPosEl.style.transform = `translate3d(${ringPos.current.x.toFixed(2)}px, ${ringPos.current.y.toFixed(2)}px, 0)`;
+
+      if (Math.abs(dxRing) > 0.1 || Math.abs(dyRing) > 0.1 || Math.abs(dxDot) > 0.1 || Math.abs(dyDot) > 0.1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        dotPos.current.x = mousePos.current.x;
+        dotPos.current.y = mousePos.current.y;
+        ringPos.current.x = mousePos.current.x;
+        ringPos.current.y = mousePos.current.y;
+        dotPosEl.style.transform = `translate3d(${dotPos.current.x}px, ${dotPos.current.y}px, 0)`;
+        ringPosEl.style.transform = `translate3d(${ringPos.current.x}px, ${ringPos.current.y}px, 0)`;
+        rafId = 0;
+      }
+    };
+
     window.addEventListener("mousemove", onMouseMove, { passive: true });
     window.addEventListener("mouseover", onMouseOver, { passive: true });
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("mouseup", onMouseUp);
     document.addEventListener("mouseleave", onDocMouseLeave);
     document.addEventListener("mouseenter", onDocMouseEnter);
-
-    let rafId: number;
-    const tick = () => {
-      // Dot: fast, tight follow.
-      dotPos.current.x += (mousePos.current.x - dotPos.current.x) * 0.5;
-      dotPos.current.y += (mousePos.current.y - dotPos.current.y) * 0.5;
-      // Ring: slower trailing follow.
-      ringPos.current.x += (mousePos.current.x - ringPos.current.x) * 0.15;
-      ringPos.current.y += (mousePos.current.y - ringPos.current.y) * 0.15;
-
-      dot.style.left = `${dotPos.current.x}px`;
-      dot.style.top = `${dotPos.current.y}px`;
-      ring.style.left = `${ringPos.current.x}px`;
-      ring.style.top = `${ringPos.current.y}px`;
-
-      rafId = requestAnimationFrame(tick);
-    };
-    rafId = requestAnimationFrame(tick);
 
     return () => {
       window.removeEventListener("mousemove", onMouseMove);
@@ -870,11 +819,11 @@ export default function Index() {
       window.removeEventListener("mouseup", onMouseUp);
       document.removeEventListener("mouseleave", onDocMouseLeave);
       document.removeEventListener("mouseenter", onDocMouseEnter);
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [loaded, revealGone]);
+  }, [revealGone]);
 
-  // ===== LOCK BACKGROUND SCROLL WHILE A POPUP / MENU IS OPEN =====
+  // ===== LOCK BACKGROUND SCROLL & ESCAPE KEY FOR POPUPS / MENU =====
   useEffect(() => {
     const isOverlayOpen = mobileMenuOpen || !!popupProject || !!popupCertificate;
     if (isOverlayOpen) {
@@ -884,66 +833,113 @@ export default function Index() {
       document.body.style.overflow = "";
       lenisRef.current?.start();
     }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isOverlayOpen) {
+        if (popupProject) setPopupProject(null);
+        else if (popupCertificate) setPopupCertificate(null);
+        else if (mobileMenuOpen) setMobileMenuOpen(false);
+      }
+    };
+
+    if (isOverlayOpen) {
+      window.addEventListener("keydown", onKeyDown);
+    }
+
     return () => {
       document.body.style.overflow = "";
+      window.removeEventListener("keydown", onKeyDown);
     };
   }, [mobileMenuOpen, popupProject, popupCertificate]);
 
   // ===== SCROLL LISTENER FOR NAVBAR & ACTIVE SECTION =====
   useEffect(() => {
     const bgLayer = document.querySelector(".bg-transition-layer") as HTMLElement | null;
+    const bgTargets = SECTION_BG_COLORS.map((item) => ({
+      color: item.color,
+      el: document.querySelector(item.section) as HTMLElement | null,
+    }));
+    const navTargets = NAV_LINKS.map((id) => ({
+      id,
+      el: document.getElementById(id),
+    }));
 
-    const onScroll = () => {
+    let prevNavScrolled = false;
+    let prevBackTop = false;
+    let prevActiveNav = "home";
+    let prevBgColor = "";
+    let scrollRaf = 0;
+
+    const updateScrollState = () => {
+      scrollRaf = 0;
       const y = window.scrollY;
-      setNavScrolled(y > 40);
-      setShowBackTop(y > 360);
+      const nextNavScrolled = y > 40;
+      const nextBackTop = y > 360;
 
-      // Section Background Color Mapping
+      if (nextNavScrolled !== prevNavScrolled) {
+        prevNavScrolled = nextNavScrolled;
+        setNavScrolled(nextNavScrolled);
+      }
+      if (nextBackTop !== prevBackTop) {
+        prevBackTop = nextBackTop;
+        setShowBackTop(nextBackTop);
+      }
+
       if (bgLayer) {
-        for (let i = SECTION_BG_COLORS.length - 1; i >= 0; i--) {
-          const item = SECTION_BG_COLORS[i];
-          const el = document.querySelector(item.section) as HTMLElement | null;
-          if (el) {
-            const top = el.getBoundingClientRect().top + y;
-            if (top <= y + window.innerHeight * 0.45) {
-              bgLayer.style.backgroundColor = item.color;
+        const threshold = y + window.innerHeight * 0.45;
+        for (let i = bgTargets.length - 1; i >= 0; i--) {
+          const item = bgTargets[i];
+          if (item.el) {
+            const top = item.el.getBoundingClientRect().top + y;
+            if (top <= threshold) {
+              if (prevBgColor !== item.color) {
+                prevBgColor = item.color;
+                bgLayer.style.backgroundColor = item.color;
+              }
               break;
             }
           }
         }
       }
 
-      // Check if user has reached bottom of document (activates contact)
+      let nextActive = prevActiveNav;
       const isBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 70;
       if (isBottom) {
-        setActiveNav("contact");
-        return;
-      }
-
-      // Check if user is at top of document (activates home)
-      if (y < 100) {
-        setActiveNav("home");
-        return;
-      }
-
-      // Accurate active section detection using exact getBoundingClientRect offsets
-      const scrollPos = y + NAVBAR_HEIGHT + 80;
-      for (let i = NAV_LINKS.length - 1; i >= 0; i--) {
-        const id = NAV_LINKS[i];
-        const sec = document.getElementById(id);
-        if (sec) {
-          const top = sec.getBoundingClientRect().top + y;
-          if (top <= scrollPos) {
-            setActiveNav(id);
-            break;
+        nextActive = "contact";
+      } else if (y < 100) {
+        nextActive = "home";
+      } else {
+        const scrollPos = y + NAVBAR_HEIGHT + 80;
+        for (let i = navTargets.length - 1; i >= 0; i--) {
+          const item = navTargets[i];
+          if (item.el) {
+            const top = item.el.getBoundingClientRect().top + y;
+            if (top <= scrollPos) {
+              nextActive = item.id;
+              break;
+            }
           }
         }
+      }
+
+      if (nextActive !== prevActiveNav) {
+        prevActiveNav = nextActive;
+        setActiveNav(nextActive);
+      }
+    };
+
+    const onScroll = () => {
+      if (!scrollRaf) {
+        scrollRaf = requestAnimationFrame(updateScrollState);
       }
     };
 
     window.addEventListener("scroll", onScroll, { passive: true });
-    onScroll();
-    return () => window.removeEventListener("scroll", onScroll);
+    updateScrollState();
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (scrollRaf) cancelAnimationFrame(scrollRaf);
+    };
   }, []);
 
   const scrollToTop = useCallback(() => {
@@ -963,25 +959,35 @@ export default function Index() {
     if (!section) return;
 
     setActiveNav(id);
-    const offset = id === "home" ? 0 : NAVBAR_HEIGHT + 12;
-
     window.history.replaceState(null, "", id === "home" ? window.location.pathname : `#${id}`);
 
+    const target = getSectionScrollTarget(id);
+    if (target === null) return;
+
+    // Re-measure after the scroll lands: lazy images, fonts or the projects pin
+    // can shift layout mid-flight. Nudge to the exact spot if it moved.
+    const settle = () => {
+      const exact = getSectionScrollTarget(id);
+      if (exact === null || Math.abs(exact - window.scrollY) < 2) return;
+      if (lenisRef.current) lenisRef.current.scrollTo(exact, { duration: 0.35 });
+      else window.scrollTo({ top: exact, behavior: "auto" });
+    };
+
     if (lenisRef.current && smooth) {
-      if (id === "home") {
-        lenisRef.current.scrollTo(0, { duration: 1.2 });
-      } else {
-        lenisRef.current.scrollTo(section, { offset: -offset, duration: 1.2 });
-      }
+      lenisRef.current.scrollTo(target, { duration: 1.2, onComplete: settle });
     } else {
-      const top = id === "home" ? 0 : Math.max(section.getBoundingClientRect().top + window.scrollY - offset, 0);
-      window.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+      window.scrollTo({ top: target, behavior: smooth ? "smooth" : "auto" });
+      if (smooth && "onscrollend" in window) {
+        window.addEventListener("scrollend", settle, { once: true });
+      } else {
+        window.setTimeout(settle, smooth ? 900 : 50);
+      }
     }
   }, []);
 
   // Hash Navigation Handler on first load
   useEffect(() => {
-    if (!loaded || !revealGone) return;
+    if (!revealGone) return;
     const hash = window.location.hash.replace("#", "");
     if (hash && (NAV_LINKS.includes(hash) || hash === "activity")) {
       const timer = setTimeout(() => {
@@ -989,14 +995,18 @@ export default function Index() {
       }, 200);
       return () => clearTimeout(timer);
     }
-  }, [loaded, revealGone, scrollToSection]);
+  }, [revealGone, scrollToSection]);
 
   // ===== PROJECTS HORIZONTAL SCROLL (desktop only) =====
   useEffect(() => {
-    if (!loaded || !revealGone) return;
+    if (!revealGone) return;
     if (typeof gsap === "undefined" || typeof ScrollTrigger === "undefined") return;
 
+    gsap.registerPlugin(ScrollTrigger);
+
     let ctx: GsapContext | null = null;
+    let lastWidth = window.innerWidth;
+    let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 
     const setupProjectsScroll = () => {
       if (typeof gsap === "undefined" || typeof ScrollTrigger === "undefined") return;
@@ -1037,8 +1047,6 @@ export default function Index() {
                 },
               });
             }, projectsSection);
-
-            (ScrollTrigger as unknown as { refresh?: () => void }).refresh?.();
           }
         }
       } else if (projectsTrack) {
@@ -1048,20 +1056,43 @@ export default function Index() {
       ScrollTrigger.refresh();
     };
 
-    const timer = setTimeout(setupProjectsScroll, 150);
+    const timer = setTimeout(setupProjectsScroll, 120);
 
     const onResize = () => {
-      setupProjectsScroll();
+      // Ignore height-only mobile browser toolbar resizes
+      if (window.innerWidth === lastWidth && window.innerWidth <= 768) return;
+      lastWidth = window.innerWidth;
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(setupProjectsScroll, 160);
     };
 
     window.addEventListener("resize", onResize);
 
+    // Fonts and lazy images change section heights after first layout; the pin's
+    // scroll length must be re-measured or every section after Projects lands wrong.
+    let disposed = false;
+    const remeasure = () => {
+      if (!disposed) setupProjectsScroll();
+    };
+    document.fonts?.ready.then(remeasure);
+    if (document.readyState !== "complete") window.addEventListener("load", remeasure, { once: true });
+    const ro = new ResizeObserver(() => {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => ScrollTrigger.refresh(), 200);
+    });
+    const wrapper = document.querySelector(".content-wrapper");
+    if (wrapper) ro.observe(wrapper);
+
     return () => {
+      disposed = true;
       clearTimeout(timer);
+      if (resizeTimer) clearTimeout(resizeTimer);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("load", remeasure);
+      ro.disconnect();
       ctx?.revert();
     };
-  }, [loaded, revealGone]);
+  }, [revealGone]);
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -1138,50 +1169,26 @@ export default function Index() {
         type="website"
       />
 
-      {/* LOADER */}
-      <div id="loader" className={loaded ? "hidden" : ""}>
-        <div className="loader-scanline" />
-        <svg className="loader-logo" viewBox="0 0 60 60">
-          <polygon points="30,2 58,30 30,58 2,30" fill="none" stroke="hsl(var(--accent-ice))" strokeWidth="2" />
-          <polygon
-            points="30,12 48,30 30,48 12,30"
-            fill="none"
-            stroke="hsl(var(--accent-mint))"
-            strokeWidth="1.5"
-            opacity="0.6"
-          />
-        </svg>
-        <div className="loader-text">
-          <span ref={loaderTextRef}></span>
-        </div>
-        <div className="loader-progress">
-          <div className="loader-progress-bar" ref={loaderBarRef}></div>
-        </div>
-      </div>
-
-      {/* DIAMOND REVEAL */}
+      {/* INTRO SEQUENCE */}
       {!revealGone && (
-        <div className={`diamond-overlay ${diamondOpen ? "open" : ""}`}>
-          <div className="diamond-glow"></div>
-        </div>
+        <IntroSequence onRevealStart={handleIntroRevealStart} onComplete={handleIntroComplete} />
       )}
 
       {/* CURSORS */}
-      {loaded && revealGone && (
+      {revealGone && (
         <>
-          <div className="cursor-ring" ref={cursorRingRef}></div>
-          <div className="cursor-dot" ref={cursorDotRef}></div>
+          <div className="cursor-pos cursor-pos--ring" ref={cursorRingPosRef} aria-hidden="true">
+            <div className="cursor-ring" ref={cursorRingRef} />
+          </div>
+          <div className="cursor-pos cursor-pos--dot" ref={cursorDotPosRef} aria-hidden="true">
+            <div className="cursor-dot" ref={cursorDotRef} />
+          </div>
         </>
       )}
 
-      {/* BACKGROUND TRANSITION LAYER */}
-      <div className="bg-transition-layer"></div>
-
-      {/* FOG */}
-      <div className="fog-overlay">
-        <div className="fog-blob"></div>
-        <div className="fog-blob"></div>
-      </div>
+      {/* BACKGROUND TRANSITION & MICRO-TEXTURE LAYER */}
+      <div className="bg-transition-layer" aria-hidden="true" />
+      <div className="ambient-grain-layer" aria-hidden="true" />
 
       {/* NAVBAR */}
       <nav className={`navbar ${navScrolled ? "scrolled" : ""}`}>
@@ -1197,7 +1204,9 @@ export default function Index() {
                     scrollToSection(id);
                   }}
                 >
-                  {id}
+                  <span className="nav-roll" data-text={id}>
+                    <span>{id}</span>
+                  </span>
                 </a>
               </li>
             ))}
@@ -1227,7 +1236,7 @@ export default function Index() {
       </nav>
 
       {/* SCROLL PROGRESS */}
-      {loaded && revealGone && navScrolled && <ScrollProgressBar />}
+      {revealGone && navScrolled && <ScrollProgressBar />}
 
       {/* MOBILE MENU DRAWER */}
       <div
@@ -1396,17 +1405,24 @@ export default function Index() {
 
       <div className="content-wrapper">
         {/* ===== HERO ===== */}
-        <section id="home" className="hero-section">
-          <div id="hero-vanta-bg" ref={heroVantaHostRef} className="hero-vanta-bg" aria-hidden="true"></div>
-          <div className="hero-grid-pattern"></div>
+        <section
+          id="home"
+          ref={heroRef}
+          className={`hero-section ${heroRevealed ? "hero-section--revealed" : ""} ${revealGone ? "hero-section--settled" : ""}`}
+        >
+          <div className="section-bg section-bg--hero" aria-hidden="true">
+            <ContourFieldCanvas />
+            <div className="hero-vignette" />
+          </div>
+          <div className="hero-frame" aria-hidden="true">
+            <span>11.36° N, 77.85° E</span>
+            <span>Open to opportunities</span>
+          </div>
 
-          <div className="hero-text">
-            <h1 className="hero-name">
-              <span className="hero-name-first">PAVITHRAN</span>
-              <span className="hero-name-last">
-                {"\u00A0"}
-                G
-              </span>
+          <motion.div className="hero-text" style={heroParallax}>
+            <h1 className="hero-name name-mark" aria-label="Pavithran G">
+              <span className="name-mark-first">Pavithran</span>
+              <span className="name-mark-last">G.</span>
             </h1>
 
             <div className="hero-role-tag">
@@ -1504,20 +1520,18 @@ export default function Index() {
               </span>
               <span className="hero-scroll-hint-copy">Scroll to explore</span>
             </div>
-          </div>
+          </motion.div>
         </section>
 
         {/* ===== ABOUT ===== */}
         <MotionSection id="about" className="about-section">
-          <span className="section-label">// 01. ABOUT</span>
-          <h2 className="section-heading">
-            About <span className="accent">Me</span>
-          </h2>
+          <div className="section-bg section-bg--about" aria-hidden="true" />
+          <RevealHeading label="01 — About" main="About" accent="Me" />
           <div className="about-grid">
             <MotionItem className="about-profile-card" delay={0.1}>
               <div className="profile-card-inner">
                 <div className="profile-photo-wrapper">
-                  <img src={profilePhoto} alt="Pavithran G" className="profile-photo" loading="lazy" />
+                  <img src={profilePhoto} alt="Pavithran G" className="profile-photo" loading="lazy" decoding="async" />
                   <div className="profile-photo-ring"></div>
                   <div className="profile-photo-dot"></div>
                 </div>
@@ -1578,20 +1592,9 @@ export default function Index() {
             </MotionItem>
 
             <MotionItem className="about-text" delay={0.2}>
-              <p>
-                Motivated AI and Machine Learning undergraduate with hands-on experience in building AI-driven
-                applications, automation workflows, and computer vision systems. Skilled in Python, modern deep learning
-                frameworks, and end-to-end full-stack AI development.
-              </p>
-              <p>
-                I've interned at <strong>ResDev Global Solution (Certainti.ai)</strong> as an AI Engineer and completed an AIML
-                virtual internship with <strong>Google for Developers</strong> through Eduskill. My engineering projects range from
-                enterprise RPA pipelines with UiPath to Agentic Hybrid RAG engines and real-time biometric vision systems.
-              </p>
-              <p>
-                Seeking an entry-level AI/ML or software engineering role to apply data-driven problem solving, rigorous
-                architectural design, and continuous learning to high-impact challenges.
-              </p>
+              <ScrollRevealText text="Motivated AI and Machine Learning undergraduate with hands-on experience in building AI-driven applications, automation workflows, and computer vision systems. Skilled in Python, modern deep learning frameworks, and end-to-end full-stack AI development." />
+              <ScrollRevealText text="I've interned at **ResDev Global Solution (Certainti.ai)** as an AI Engineer and completed an AIML virtual internship with **Google for Developers** through Eduskill. My engineering projects range from enterprise RPA pipelines with UiPath to Agentic Hybrid RAG engines and real-time biometric vision systems." />
+              <ScrollRevealText text="Seeking an entry-level AI/ML or software engineering role to apply data-driven problem solving, rigorous architectural design, and continuous learning to high-impact challenges." />
 
               <div className="about-stats">
                 {[
@@ -1614,10 +1617,8 @@ export default function Index() {
 
         {/* ===== SKILLS ===== */}
         <MotionSection id="skills" className="skills-section">
-          <span className="section-label">// 02. TECHNICAL MATRIX</span>
-          <h2 className="section-heading">
-            Technical <span className="accent">Skills</span>
-          </h2>
+          <div className="section-bg section-bg--skills" aria-hidden="true" />
+          <RevealHeading label="02 — Toolkit" main="Technical" accent="Skills" />
 
           <div className="skills-category-showcase">
             {SKILLS_BY_CATEGORY.map((catGroup) => {
@@ -1649,6 +1650,7 @@ export default function Index() {
                                 alt={logo.alt}
                                 className="skill-card-icon-img"
                                 loading="lazy"
+                                decoding="async"
                               />
                             ) : (
                               <Cpu size={24} className="text-amber-400" />
@@ -1665,15 +1667,15 @@ export default function Index() {
           </div>
         </MotionSection>
 
+        <Marquee items={MARQUEE_PRIMARY} />
+
         {/* ===== PROJECTS ===== */}
         <section id="projects" ref={projectsContainerRef} className="projects-section-pinned">
+          <div className="section-bg section-bg--projects" aria-hidden="true" />
           <div className="projects-inner-wrap projects-pin-wrapper">
             <div className="projects-header-top">
               <div>
-                <span className="section-label">// 03. FEATURED WORK</span>
-                <h2 className="section-heading">
-                  Featured <span className="accent">Projects</span>
-                </h2>
+                <RevealHeading label="03 — Selected work" main="Featured" accent="Projects" />
               </div>
               <div className="projects-header-meta">
                 <span className="projects-count-badge">
@@ -1709,7 +1711,7 @@ export default function Index() {
                   >
                     <div className="project-card-glow" />
                     <div className="project-visual" onClick={() => openProjectDetails(p)}>
-                      <img src={p.image} alt={p.title} className="project-image" loading="lazy" />
+                      <img src={p.image} alt={p.title} className="project-image" loading="lazy" decoding="async" />
                       <div className="project-image-overlay">
                         <i className="fa-solid fa-expand"></i>
                       </div>
@@ -1763,10 +1765,8 @@ export default function Index() {
 
         {/* ===== EXPERIENCE ===== */}
         <MotionSection id="experience" className="experience-section">
-          <span className="section-label">// 04. CAREER TIMELINE</span>
-          <h2 className="section-heading">
-            Work <span className="accent">Experience</span>
-          </h2>
+          <div className="section-bg section-bg--experience" aria-hidden="true" />
+          <RevealHeading label="04 — Experience" main="Work" accent="Experience" />
           <ScrollTimeline
             items={EXPERIENCE.map((exp) => ({
               initial: exp.role.charAt(0),
@@ -1787,19 +1787,15 @@ export default function Index() {
 
         {/* ===== ACTIVITY ===== */}
         <MotionSection id="activity" className="activity-section">
-          <span className="section-label">// CODE & OPEN SOURCE CONTRIBUTIONS</span>
-          <h2 className="section-heading">
-            <span className="accent">Activity</span>
-          </h2>
+          <div className="section-bg section-bg--activity" aria-hidden="true" />
+          <RevealHeading label="Open source — GitHub" accent="Activity" />
           <ActivitySection />
         </MotionSection>
 
         {/* ===== ACHIEVEMENTS & CERTIFICATIONS ===== */}
         <MotionSection className="achievements-section">
-          <span className="section-label">// 05. CREDENTIALS & HONORS</span>
-          <h2 className="section-heading">
-            Verified <span className="accent">Certifications</span>
-          </h2>
+          <div className="section-bg section-bg--achievements" aria-hidden="true" />
+          <RevealHeading label="05 — Credentials" main="Verified" accent="Certifications" />
 
           <div className="achievements-stats">
             {ACHIEVEMENTS_STATS.map((s, i) => (
@@ -1848,10 +1844,8 @@ export default function Index() {
 
         {/* ===== EDUCATION ===== */}
         <MotionSection id="education" className="education-section">
-          <span className="section-label">// 06. ACADEMIC FOUNDATION</span>
-          <h2 className="section-heading">
-            Education <span className="accent">History</span>
-          </h2>
+          <div className="section-bg section-bg--education" aria-hidden="true" />
+          <RevealHeading label="06 — Education" main="Education" accent="History" />
           <ScrollTimeline
             items={EDUCATION.map((edu) => ({
               initial: edu.initial,
@@ -1866,12 +1860,12 @@ export default function Index() {
           />
         </MotionSection>
 
+        <Marquee items={MARQUEE_CONTACT} speed={56} />
+
         {/* ===== CONTACT ===== */}
         <MotionSection id="contact" className="contact-section">
-          <span className="section-label">// 07. CONNECT WITH ME</span>
-          <h2 className="section-heading">
-            Get in <span className="accent">Touch</span>
-          </h2>
+          <div className="section-bg section-bg--contact" aria-hidden="true" />
+          <RevealHeading label="07 — Contact" main="Get in" accent="Touch" />
           <div className="contact-grid">
             <MotionItem className="contact-info" direction="left">
               <h3>Let's build something extraordinary</h3>

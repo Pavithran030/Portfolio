@@ -8,25 +8,16 @@ interface MotionSectionProps {
   delay?: number;
 }
 
-export function MotionSection({ children, className = "", id, delay = 0 }: MotionSectionProps) {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, margin: "-40px 0px" });
-
+/**
+ * Section shell. Deliberately NOT transformed: a transform on the section would
+ * shift its measured position (breaking nav-link scroll targets) and create a
+ * containing block for fixed/pinned children. Children animate themselves.
+ */
+export function MotionSection({ children, className = "", id }: MotionSectionProps) {
   return (
-    <motion.section
-      ref={ref}
-      id={id}
-      className={className}
-      initial={{ opacity: 1, y: 30, scale: 0.99 }}
-      animate={isInView ? { opacity: 1, y: 0, scale: 1 } : { opacity: 1, y: 30, scale: 0.99 }}
-      transition={{
-        duration: 0.8,
-        delay,
-        ease: [0.22, 1, 0.36, 1],
-      }}
-    >
+    <section id={id} className={className}>
       {children}
-    </motion.section>
+    </section>
   );
 }
 
