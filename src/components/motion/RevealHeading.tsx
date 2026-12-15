@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties } from "react";
-import { useInView } from "motion/react";
+import { motion, useInView, useReducedMotion, useScroll, useTransform } from "motion/react";
 
 interface RevealHeadingProps {
   label?: string;
@@ -15,6 +15,11 @@ interface RevealHeadingProps {
 export function RevealHeading({ label, main = "", accent, className = "" }: RevealHeadingProps) {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, margin: "0px 0px -12% 0px" });
+  const reduced = useReducedMotion();
+  const numeral = label?.match(/^\s*(\d{2})/)?.[1];
+  // Giant outlined numeral drifts slower than the page (parallax depth).
+  const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
+  const numeralY = useTransform(scrollYProgress, [0, 1], ["35%", "-35%"]);
 
   const words = [
     ...main.split(/\s+/).filter(Boolean).map((w) => ({ w, accent: false })),
@@ -23,6 +28,11 @@ export function RevealHeading({ label, main = "", accent, className = "" }: Reve
 
   return (
     <div ref={ref} className={`section-head ${inView ? "is-in" : ""} ${className}`}>
+      {numeral && (
+        <motion.span className="section-numeral" aria-hidden="true" style={reduced ? undefined : { y: numeralY }}>
+          {numeral}
+        </motion.span>
+      )}
       {label && <span className="section-label">{label}</span>}
       <h2 className="section-heading" aria-label={[main, accent].filter(Boolean).join(" ")}>
         {words.map(({ w, accent: isAccent }, i) => (

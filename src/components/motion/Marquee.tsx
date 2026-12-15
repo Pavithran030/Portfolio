@@ -13,13 +13,15 @@ interface MarqueeProps {
   items: string[];
   /** px per second at rest */
   speed?: number;
+  /** "inverted" = bone band with dark type, slightly tilted */
+  variant?: "default" | "inverted";
 }
 
 /**
  * Infinite editorial ticker. Drifts slowly at rest, accelerates with scroll
  * speed and flips direction with scroll direction. Paused when off-screen.
  */
-export function Marquee({ items, speed = 42 }: MarqueeProps) {
+export function Marquee({ items, speed = 42, variant = "default" }: MarqueeProps) {
   const reduced = useReducedMotion();
   const rootRef = useRef<HTMLDivElement>(null);
   const groupRef = useRef<HTMLDivElement>(null);
@@ -75,7 +77,7 @@ export function Marquee({ items, speed = 42 }: MarqueeProps) {
   );
 
   return (
-    <div className="marquee" ref={rootRef} aria-label={items.join(", ")}>
+    <div className={`marquee marquee--${variant}`} ref={rootRef} aria-label={items.join(", ")}>
       <motion.div className="marquee-track" style={{ x }}>
         {group(false, groupRef)}
         {group(true)}

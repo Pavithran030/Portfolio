@@ -46,6 +46,8 @@ import { ScrollTimeline } from "@/components/ScrollTimeline";
 import ActivitySection from "@/components/github/ActivitySection";
 import { IntroSequence } from "@/components/IntroSequence";
 import { ContourFieldCanvas } from "@/components/ContourFieldCanvas";
+import { HeroHud } from "@/components/HeroHud";
+import { SectionRail } from "@/components/SectionRail";
 import { RevealHeading } from "@/components/motion/RevealHeading";
 import { ScrollRevealText } from "@/components/motion/ScrollRevealText";
 import { Marquee } from "@/components/motion/Marquee";
@@ -1189,6 +1191,10 @@ export default function Index() {
       {/* BACKGROUND TRANSITION & MICRO-TEXTURE LAYER */}
       <div className="bg-transition-layer" aria-hidden="true" />
       <div className="ambient-grain-layer" aria-hidden="true" />
+      <div className="cursor-light" aria-hidden="true" />
+
+      {/* SECTION INDEX RAIL */}
+      {revealGone && <SectionRail sections={NAV_LINKS} active={activeNav} />}
 
       {/* NAVBAR */}
       <nav className={`navbar ${navScrolled ? "scrolled" : ""}`}>
@@ -1412,6 +1418,7 @@ export default function Index() {
         >
           <div className="section-bg section-bg--hero" aria-hidden="true">
             <ContourFieldCanvas />
+            <HeroHud />
             <div className="hero-vignette" />
           </div>
           <div className="hero-frame" aria-hidden="true">
@@ -1860,15 +1867,30 @@ export default function Index() {
           />
         </MotionSection>
 
-        <Marquee items={MARQUEE_CONTACT} speed={56} />
+        <Marquee items={MARQUEE_CONTACT} speed={56} variant="inverted" />
 
         {/* ===== CONTACT ===== */}
         <MotionSection id="contact" className="contact-section">
           <div className="section-bg section-bg--contact" aria-hidden="true" />
-          <RevealHeading label="07 — Contact" main="Get in" accent="Touch" />
+          <div className="footer-statement contact-statement">
+            <span className="footer-kicker">Have a project, a role, or an idea?</span>
+            <a
+              href="mailto:techpavithran18@gmail.com"
+              className="footer-cta"
+              onClick={() => captureEvent("contact_cta_clicked")}
+            >
+              <span className="footer-cta-line">Let&apos;s build</span>
+              <span className="footer-cta-line footer-cta-line--serif">
+                something real
+                <svg className="footer-cta-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                  <path d="M7 17L17 7M17 7H8M17 7V16" />
+                </svg>
+              </span>
+            </a>
+          </div>
           <div className="contact-grid">
             <MotionItem className="contact-info" direction="left">
-              <h3>Let's build something extraordinary</h3>
+              {/* <h3>Let's build something extraordinary</h3> */}
               <p className="contact-desc">
                 I am actively seeking AI/ML engineering roles, software development opportunities, and exciting collaborative projects.
                 Feel free to drop a message or reach out directly.
@@ -1939,16 +1961,16 @@ export default function Index() {
           </div>
         </MotionSection>
 
-        {/* ===== FOOTER ===== */}
-        <footer className="footer">
-          <div className="footer-inner">
-            <span className="footer-copy">
-              © {new Date().getFullYear()} Pavithran G. All rights reserved.
-            </span>
-            <span className="footer-bullet" aria-hidden="true">•</span>
-            <span className="footer-note">
-              AI & ML Engineer • Designed & Engineered with precision
-            </span>
+        {/* ===== FOOTER — minimal sign-off ===== */}
+        <footer className="footer footer--statement">
+          <div className="footer-base">
+            <span>© {new Date().getFullYear()} Pavithran G.</span>
+            <span>Designed &amp; engineered by hand</span>
+          </div>
+
+          <div className="footer-wordmark name-mark" aria-hidden="true">
+            <span className="name-mark-first">Pavithran</span>
+            <span className="name-mark-last">G.</span>
           </div>
         </footer>
       </div>

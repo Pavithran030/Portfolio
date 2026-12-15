@@ -43,6 +43,13 @@ export function useInteractiveMotion(enabled: boolean) {
       });
     });
 
+    // ---- Page-wide cursor light: a small fixed layer that follows the pointer.
+    // Its dot texture is counter-shifted so the dots stay locked to the viewport
+    // (reads as a hidden grid being uncovered). Only ~560px repaints per frame.
+    const light = document.querySelector<HTMLElement>(".cursor-light");
+    const LIGHT = 560;
+    light?.classList.add("is-on");
+
     // ---- Spotlight (delegated) ----
     let raf = 0;
     let lastEvent: PointerEvent | null = null;
@@ -50,6 +57,12 @@ export function useInteractiveMotion(enabled: boolean) {
       raf = 0;
       const e = lastEvent;
       if (!e) return;
+      if (light) {
+        const lx = e.clientX - LIGHT / 2;
+        const ly = e.clientY - LIGHT / 2;
+        light.style.transform = `translate3d(${lx}px, ${ly}px, 0)`;
+        light.style.backgroundPosition = `${-lx}px ${-ly}px`;
+      }
       const card = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(SPOTLIGHT);
       if (!card) return;
       const r = card.getBoundingClientRect();
@@ -64,6 +77,7 @@ export function useInteractiveMotion(enabled: boolean) {
 
     return () => {
       cleanups.forEach((fn) => fn());
+      light?.classList.remove("is-on");
       document.removeEventListener("pointermove", onPointer);
       cancelAnimationFrame(raf);
     };
