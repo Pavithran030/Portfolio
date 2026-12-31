@@ -1079,6 +1079,7 @@ canvas {
 
 .hero-section:not(.hero-section--revealed) .hero-role-tag,
 .hero-section:not(.hero-section--revealed) .hero-description,
+.hero-section:not(.hero-section--revealed) .hero-meta-strip,
 .hero-section:not(.hero-section--revealed) .hero-buttons,
 .hero-section:not(.hero-section--revealed) .hero-social-row,
 .hero-section:not(.hero-section--revealed) .hero-scroll-hint,
@@ -1103,10 +1104,11 @@ canvas {
 }
 
 .hero-section--revealed .hero-role-tag { transition-delay: 0.45s; }
-.hero-section--revealed .hero-description { transition-delay: 0.53s; }
-.hero-section--revealed .hero-buttons { transition-delay: 0.61s; }
-.hero-section--revealed .hero-social-row { transition-delay: 0.69s; }
-.hero-section--revealed .hero-scroll-hint { transition-delay: 0.77s; }
+.hero-section--revealed .hero-description { transition-delay: 0.52s; }
+.hero-section--revealed .hero-meta-strip { transition-delay: 0.58s; }
+.hero-section--revealed .hero-buttons { transition-delay: 0.64s; }
+.hero-section--revealed .hero-social-row { transition-delay: 0.71s; }
+.hero-section--revealed .hero-scroll-hint { transition-delay: 0.78s; }
 .hero-section--revealed .hero-frame { transition-delay: 0.6s; }
 
 .hero-role-line {
@@ -3204,6 +3206,7 @@ canvas {
   .hero-section .hero-name,
   .hero-section .hero-role-tag,
   .hero-section .hero-description,
+  .hero-section .hero-meta-strip,
   .hero-section .hero-buttons,
   .hero-section .hero-social-row,
   .hero-section .hero-scroll-hint,
@@ -3229,7 +3232,7 @@ canvas {
   line-height: 1.65;
   max-width: 560px;
   color: hsl(var(--text-muted));
-  margin: 0 auto 36px;
+  margin: 0 auto 22px;
 }
 
 .hero-btn {
@@ -3750,18 +3753,6 @@ canvas {
   background: hsl(var(--bg-void));
 }
 
-/* --- Portrait: monochrome → colour on hover --- */
-.profile-photo {
-  filter: grayscale(1) contrast(1.06);
-  transition: filter 0.8s var(--ease-out), transform 0.8s var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .about-profile-card:hover .profile-photo {
-    filter: grayscale(0) contrast(1);
-  }
-}
-
 /* --- Statement footer --- */
 .footer.footer--statement {
   margin-top: 0;
@@ -3932,4 +3923,92 @@ canvas {
 
 .footer--statement .footer-base {
   margin-top: 0;
+}
+
+/* --- Hero role lockup & engineering profile under name --- */
+.hero-name {
+  margin-bottom: clamp(18px, 2.8vw, 32px);
+}
+
+.hero-role-tag {
+  gap: clamp(12px, 2.5vw, 20px);
+  margin-bottom: clamp(16px, 2vw, 22px);
+}
+
+.hero-role-line {
+  width: clamp(24px, 4.5vw, 56px);
+  background: hsl(var(--text-primary) / 0.22);
+}
+
+.hero-role-label {
+  font-family: var(--font-display);
+  font-size: clamp(16px, 1.9vw, 22px);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: -0.02em;
+  color: hsl(var(--text-primary) / 0.92);
+  line-height: 1.3;
+}
+
+.hero-role-amp {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 1.14em;
+  color: hsl(var(--text-primary) / 0.65);
+  margin: 0 0.08em;
+}
+
+.hero-description {
+  max-width: 620px;
+  text-wrap: balance;
+}
+
+.hero-desc-emph {
+  color: hsl(var(--text-primary) / 0.94);
+  font-weight: 500;
+}
+
+.hero-meta-strip {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 0;
+  margin: 0 auto 30px;
+  padding: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: hsl(var(--text-muted));
+  transition:
+    opacity 0.8s var(--ease-out),
+    transform 0.9s var(--ease-out);
+}
+
+.hero-meta-strip li {
+  line-height: 1.4;
+}
+
+.hero-meta-strip li:first-child {
+  color: hsl(var(--text-primary) / 0.86);
+}
+
+@media (min-width: 769px) {
+  .hero-meta-strip li + li {
+    margin-left: 16px;
+    padding-left: 16px;
+    border-left: 1px solid hsl(var(--border-line));
+  }
+}
+
+@media (max-width: 768px) {
+  .hero-meta-strip {
+    flex-direction: column;
+    gap: 6px;
+    font-size: 10.5px;
+    margin-bottom: 26px;
+  }
 }

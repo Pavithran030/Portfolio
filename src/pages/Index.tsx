@@ -1433,15 +1433,23 @@ export default function Index() {
             </h1>
 
             <div className="hero-role-tag">
-              <span className="hero-role-line"></span>
-              <h2 className="hero-role-label">Backend Developer & AI Engineer</h2>
-              <span className="hero-role-line"></span>
+              <span className="hero-role-line" aria-hidden="true"></span>
+              <h2 className="hero-role-label">
+                Backend Developer <span className="hero-role-amp" aria-hidden="true">&amp;</span> AI Engineer
+              </h2>
+              <span className="hero-role-line" aria-hidden="true"></span>
             </div>
 
             <p className="hero-description">
-              Crafting production-ready AI architectures, Agentic RAG engines, computer vision systems & automation workflows.
-              Transforming complex intelligence into elegant, real-world impact.
+              Engineering production <span className="hero-desc-emph">FastAPI</span> services,{" "}
+              <span className="hero-desc-emph">Agentic RAG</span> pipelines, and enterprise workflow automation.
             </p>
+
+            <ul className="hero-meta-strip" aria-label="Core engineering profile">
+              <li>Software Developer @ Mecandria</li>
+              <li>Python · LangGraph · OpenCV · UiPath</li>
+              <li>B.E. CSE (AI &amp; ML)</li>
+            </ul>
 
             <div className="hero-buttons">
               <a
@@ -1547,7 +1555,7 @@ export default function Index() {
 
                 <div className="profile-meta-row">
                   <span className="profile-meta-item">
-                    <i className="fa-solid fa-location-dot"></i> Tiruchengode, TN
+                    <i className="fa-solid fa-location-dot"></i> Salem, TN
                   </span>
                   <span className="profile-meta-item">
                     <i className="fa-solid fa-graduation-cap"></i> B.E. AI &amp; ML
